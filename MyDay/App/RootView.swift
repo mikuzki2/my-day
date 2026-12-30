@@ -16,6 +16,9 @@ struct RootView: View {
             Tab("Сегодня", systemImage: "checkmark.circle", value: AppTab.today) {
                 TodayView()
             }
+            Tab("Расходы", systemImage: "tengesign.circle", value: AppTab.expenses) {
+                ExpensesView()
+            }
             Tab("Настройки", systemImage: "gearshape", value: AppTab.settings) {
                 SettingsView()
             }
