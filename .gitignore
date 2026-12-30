@@ -1,0 +1,13 @@
+# Проект Xcode и Info.plist создаёт XcodeGen
+*.xcodeproj
+MyDay/Info.plist
+
+build/
+dist/
+DerivedData/
+*.ipa
+*.xcresult
+.DS_Store
+
+# Локальные настройки помощника
+.claude/

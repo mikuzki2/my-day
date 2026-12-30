@@ -1,0 +1,100 @@
+name: Сборка приложения
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+
+jobs:
+  # Задания независимы и идут одновременно, чтобы не ждать их по очереди.
+  ipa:
+    name: Файл .ipa
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Создать проект Xcode
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Собрать без подписи
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project MyDay.xcodeproj -scheme MyDay -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | xcbeautify --renderer github-actions
+
+      - name: Упаковать .ipa
+        run: |
+          mkdir -p dist/Payload
+          cp -R build/Build/Products/Release-iphoneos/MyDay.app dist/Payload/
+          cd dist
+          zip -qry MyDay.ipa Payload
+          unzip -l MyDay.ipa | tail -1
+          plutil -p Payload/MyDay.app/Info.plist | grep -E 'CFBundleIdentifier|MinimumOSVersion|DTSDKName|CFBundleDisplayName'
+          lipo -info Payload/MyDay.app/MyDay
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/MyDay.ipa
+          archive: false
+          if-no-files-found: error
+
+  tests:
+    name: ${{ matrix.title }}
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - title: Проверка расчётов
+            target: MyDayTests
+          - title: Проверка экранов
+            target: MyDayUITests
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Создать проект Xcode
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Запустить на симуляторе
+        run: |
+          set -o pipefail
+          DEVICE=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name == "iPhone 17")][0].udid')
+          echo "Симулятор: $DEVICE"
+          xcodebuild test \
+            -project MyDay.xcodeproj -scheme MyDay \
+            -destination "id=$DEVICE" -derivedDataPath build \
+            -only-testing:${{ matrix.target }} \
+            -resultBundlePath result.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcbeautify --renderer github-actions
+
+      - name: Достать снимки экранов
+        if: ${{ always() && matrix.target == 'MyDayUITests' }}
+        run: xcrun xcresulttool export attachments --path result.xcresult --output-path screenshots
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && matrix.target == 'MyDayUITests' }}
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: warn
