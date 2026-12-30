@@ -54,7 +54,7 @@ jobs:
   tests:
     name: ${{ matrix.title }}
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -71,29 +71,51 @@ jobs:
           brew install xcodegen
           xcodegen generate
 
-      - name: Запустить на симуляторе
-        timeout-minutes: 14
+      - name: Собрать проверки
+        timeout-minutes: 6
         run: |
           set -o pipefail
           DEVICE=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name == "iPhone 17")][0].udid')
-          echo "Симулятор: $DEVICE"
-          xcodebuild test \
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+          xcrun simctl boot "$DEVICE" || true
+          xcodebuild build-for-testing \
+            -project MyDay.xcodeproj -scheme MyDay \
+            -destination "id=$DEVICE" -derivedDataPath build \
+            CODE_SIGN_IDENTITY="-" \
+            | xcbeautify --renderer github-actions
+
+      # Журнал и снимки симулятора пишутся по ходу дела,
+      # а зависшую проверку останавливает таймер: так причина не теряется.
+      - name: Запустить на симуляторе
+        run: |
+          mkdir -p diagnostics
+          perl -e 'alarm 150; exec @ARGV' xcrun simctl bootstatus "$DEVICE" -b | tail -5
+          ( for i in $(seq -w 1 40); do
+              sleep 15
+              perl -e 'alarm 10; exec @ARGV' xcrun simctl io "$DEVICE" screenshot "diagnostics/live-$i.png" >/dev/null 2>&1
+            done ) &
+          WATCHER=$!
+          CODE=0
+          perl -e 'alarm 600; exec @ARGV' xcodebuild test-without-building \
             -project MyDay.xcodeproj -scheme MyDay \
             -destination "id=$DEVICE" -derivedDataPath build \
             -only-testing:${{ matrix.target }} \
             -resultBundlePath result.xcresult \
             -parallel-testing-enabled NO \
-            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 120 \
-            CODE_SIGN_IDENTITY="-" \
-            | xcbeautify --renderer github-actions
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 60 \
+            > diagnostics/xcodebuild.log 2>&1 || CODE=$?
+          kill $WATCHER 2>/dev/null || true
+          grep -E "Test Case|error:|Executed|TEST " diagnostics/xcodebuild.log | tail -80 || true
+          echo "Код завершения: $CODE"
+          exit $CODE
 
       - name: Достать снимки экранов
         if: ${{ always() && matrix.target == 'MyDayUITests' }}
-        run: xcrun xcresulttool export attachments --path result.xcresult --output-path screenshots
+        run: perl -e 'alarm 90; exec @ARGV' xcrun xcresulttool export attachments --path result.xcresult --output-path diagnostics/screens || true
 
       - uses: actions/upload-artifact@v7
-        if: ${{ always() && matrix.target == 'MyDayUITests' }}
+        if: ${{ always() }}
         with:
-          name: screenshots
-          path: screenshots
+          name: diagnostics-${{ matrix.target }}
+          path: diagnostics
           if-no-files-found: warn

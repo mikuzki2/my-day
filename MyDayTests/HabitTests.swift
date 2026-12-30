@@ -175,12 +175,16 @@ final class HabitTests: XCTestCase {
     func testDamagedFileFallsBackToPreviousVersion() throws {
         let storage = makeStorage()
         let store = makeStore("2027-01-04", storage: storage)
+        // Отметка с наградой сохраняется в два приёма, поэтому сравниваем с точным предыдущим состоянием.
         store.toggle(store.activeHabits[0], on: store.today)
-        store.toggle(store.activeHabits[1], on: store.today)
+        let previous = store.data
+        store.setLimit(100_000)
+        XCTAssertNotEqual(store.data, previous)
         try Data("не json".utf8).write(to: storage.file)
 
         let restored = makeStore("2027-01-04", storage: storage)
-        XCTAssertEqual(restored.data.marks.count, 1, "Берём предыдущее сохранение")
+        XCTAssertEqual(restored.data, previous, "Берём предыдущее сохранение")
+        XCTAssertEqual(restored.data.marks.count, 1)
         let folder = try FileManager.default.contentsOfDirectory(atPath: storage.file.deletingLastPathComponent().path)
         XCTAssertTrue(folder.contains { $0.hasPrefix("my-day-damaged") }, "Повреждённый файл не удаляем")
     }
