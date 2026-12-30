@@ -72,6 +72,7 @@ jobs:
           xcodegen generate
 
       - name: Запустить на симуляторе
+        timeout-minutes: 14
         run: |
           set -o pipefail
           DEVICE=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name == "iPhone 17")][0].udid')
@@ -81,7 +82,9 @@ jobs:
             -destination "id=$DEVICE" -derivedDataPath build \
             -only-testing:${{ matrix.target }} \
             -resultBundlePath result.xcresult \
-            CODE_SIGNING_ALLOWED=NO \
+            -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 120 \
+            CODE_SIGN_IDENTITY="-" \
             | xcbeautify --renderer github-actions
 
       - name: Достать снимки экранов
