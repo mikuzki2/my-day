@@ -13,9 +13,9 @@ enum DemoData {
 
         let file = URL.temporaryDirectory.appending(path: "demo-\(UUID().uuidString)/my-day.json")
         let storage = Storage(file: file)
-        if arguments.bool(forKey: "demoHistory") {
-            try? storage.save(history(today: today))
-        }
+        var data = arguments.bool(forKey: "demoHistory") ? history(today: today) : AppData.initial(today: today)
+        data.askedForNotifications = true
+        try? storage.save(data)
         let launch = Date()
         let start = today.localDate
         return AppStore(storage: storage) { start.addingTimeInterval(Date().timeIntervalSince(launch)) }
@@ -45,7 +45,9 @@ enum DemoData {
             return Expense(amount: amount, category: category, comment: comment, day: day, createdAt: day.localDate)
         }
         data.limits = [LimitPeriod(from: today.month, amount: 150_000)]
-        data.askedForNotifications = true
+        // Старые награды уже поздравляли.
+        let log = HabitLog(habits: data.habits, marks: data.marks, today: today)
+        data.celebrated = Set(Badge.all(log: log, finishedTimers: 0).filter(\.isEarned).map(\.id))
         return data
     }
 }

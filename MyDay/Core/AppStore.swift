@@ -9,6 +9,12 @@ final class AppStore {
     private(set) var today: Day
     private(set) var log: HabitLog
     var saveFailed = false
+    /// Фраза после отметки, до конца дня или до следующей.
+    var cheer: String?
+    /// Карточка с новыми значками или уровнем.
+    var celebration: Celebration?
+    /// Каждое увеличение запускает залп конфетти.
+    var confetti = 0
 
     @ObservationIgnored private let storage: Storage
     @ObservationIgnored private let clock: () -> Date
@@ -32,6 +38,7 @@ final class AppStore {
         let current = Day(clock())
         guard current != today else { return }
         today = current
+        cheer = nil
         updateLog()
     }
 
@@ -70,9 +77,18 @@ extension AppStore {
     func toggle(_ habit: Habit, on day: Day) {
         guard day <= today else { return }
         let mark = Mark(habit: habit.id, day: day)
-        change { data in
-            if data.marks.remove(mark) == nil { data.marks.insert(mark) }
+        if data.marks.contains(mark) {
+            change { data in data.marks.remove(mark) }
+            cheer = nil
+            return
         }
+
+        rewarding {
+            change { data in data.marks.insert(mark) }
+        }
+        let isFullDay = log.isFullDay(day)
+        if isFullDay { confetti += 1 }
+        cheer = Phrases.next(from: isFullDay && day == today ? Phrases.fullDay : Phrases.afterMark, after: cheer)
     }
 
     func draft(for habit: Habit) -> HabitDraft {

@@ -16,6 +16,9 @@ struct RootView: View {
             Tab("Сегодня", systemImage: "checkmark.circle", value: AppTab.today) {
                 TodayView()
             }
+            Tab("Прогресс", systemImage: "chart.bar", value: AppTab.progress) {
+                ProgressScreen()
+            }
             Tab("Расходы", systemImage: "tengesign.circle", value: AppTab.expenses) {
                 ExpensesView()
             }
@@ -23,8 +26,21 @@ struct RootView: View {
                 SettingsView()
             }
         }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { store.refreshToday() }
+        .overlay {
+            if let celebration = store.celebration {
+                CelebrationCard(celebration: celebration) { store.celebration = nil }
+                    .transition(.opacity)
+            }
+        }
+        .overlay { ConfettiView(trigger: store.confetti) }
+        .animation(.snappy, value: store.celebration)
+        .sensoryFeedback(.success, trigger: store.confetti)
+        .task(id: store.data.timer) { await waitForTimer() }
+        .task(id: store.data.reminder) { await store.syncReminder() }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            guard phase == .active else { return }
+            store.refreshToday()
+            store.dropStaleTimer()
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
             store.refreshToday()
@@ -34,5 +50,12 @@ struct RootView: View {
         } message: {
             Text("Проверь, есть ли на iPhone свободное место. Последнее изменение может пропасть.")
         }
+    }
+
+    private func waitForTimer() async {
+        guard let timer = store.data.timer, !timer.isFinished else { return }
+        let left = timer.end.timeIntervalSinceNow
+        if left > 0 { try? await Task.sleep(for: .seconds(left)) }
+        if !Task.isCancelled { store.finishTimer() }
     }
 }

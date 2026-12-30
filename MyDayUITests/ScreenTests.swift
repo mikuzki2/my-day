@@ -34,11 +34,83 @@ final class ScreenTests: XCTestCase {
         shot("01-first-day")
 
         button("habit-study").tap()
+        XCTAssertTrue(button("celebration-close").waitForExistence(timeout: 5), "Поздравляем с первым днём")
+        shot("02-first-badge")
+        button("celebration-close").tap()
+
         XCTAssertTrue(button("habit-study").isSelected)
-        shot("02-marked")
+        XCTAssertEqual(app.staticTexts["streak"].label, "1 день подряд")
+        shot("03-marked")
 
         button("habit-study").tap()
         XCTAssertFalse(button("habit-study").isSelected)
+        XCTAssertEqual(app.staticTexts["streak"].label, "Серия впереди")
+    }
+
+    func testTodayWithHistory() {
+        launch(day: "2027-01-20", history: true)
+        XCTAssertTrue(button("habit-study").waitForExistence(timeout: 20))
+        shot("04-today-history")
+        button("habit-study").tap()
+        button("habit-sport").tap()
+        button("habit-reading").tap()
+        XCTAssertTrue(button("habit-reading").isSelected)
+        shot("05-full-day")
+        XCTAssertFalse(button("lazy").exists, "Всё отмечено, кнопка «Мне лень» не нужна")
+    }
+
+    func testLazyTimer() {
+        launch(day: "2027-01-20", extra: ["-lazySeconds", "4"])
+        XCTAssertTrue(button("lazy").waitForExistence(timeout: 20))
+        button("lazy").tap()
+        XCTAssertTrue(app.staticTexts["lazy-step"].waitForExistence(timeout: 5))
+        let firstStep = app.staticTexts["lazy-step"].label
+        app.buttons["Другой шаг"].tap()
+        XCTAssertNotEqual(app.staticTexts["lazy-step"].label, firstStep)
+        shot("30-lazy-step")
+
+        button("lazy-start").tap()
+        XCTAssertTrue(app.buttons["Остановить"].waitForExistence(timeout: 3))
+        shot("31-lazy-timer")
+
+        XCTAssertTrue(button("lazy-mark").waitForExistence(timeout: 15))
+        shot("32-lazy-finish")
+        button("lazy-mark").tap()
+
+        XCTAssertTrue(button("celebration-close").waitForExistence(timeout: 5))
+        button("celebration-close").tap()
+        XCTAssertTrue(button("habit-study").isSelected)
+    }
+
+    func testProgressAndForgottenMark() {
+        launch(day: "2027-01-20", history: true)
+        app.tabBars.buttons["Прогресс"].tap()
+        XCTAssertTrue(button("day-2027-01-19").waitForExistence(timeout: 20))
+        shot("40-progress")
+
+        button("day-2027-01-19").tap()
+        let reading = app.buttons.matching(identifier: "habit-reading").element(boundBy: 0)
+        XCTAssertTrue(app.navigationBars["Вторник, 19 января"].waitForExistence(timeout: 5))
+        shot("41-day")
+        XCTAssertTrue(reading.exists)
+        app.buttons["Готово"].tap()
+
+        app.swipeUp()
+        shot("42-badges")
+    }
+
+    func testDarkMode() {
+        launch(day: "2027-01-20", history: true, dark: true)
+        XCTAssertTrue(button("habit-study").waitForExistence(timeout: 20))
+        button("habit-study").tap()
+        shot("50-dark-today")
+        app.tabBars.buttons["Прогресс"].tap()
+        shot("51-dark-progress")
+        app.tabBars.buttons["Расходы"].tap()
+        shot("52-dark-expenses")
+        app.tabBars.buttons["Настройки"].tap()
+        shot("53-dark-settings")
+        XCUIDevice.shared.appearance = .light
     }
 
     func testAddEditAndDeleteExpense() {
