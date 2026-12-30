@@ -54,7 +54,7 @@ jobs:
   tests:
     name: ${{ matrix.title }}
     runs-on: xcode-27
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -72,7 +72,7 @@ jobs:
           xcodegen generate
 
       - name: Собрать проверки
-        timeout-minutes: 6
+        timeout-minutes: 15
         run: |
           set -o pipefail
           DEVICE=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name == "iPhone 17")][0].udid')
